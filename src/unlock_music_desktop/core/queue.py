@@ -16,14 +16,18 @@ class TaskQueue:
         self._concurrency = max(1, concurrency)
         self._cancel_requested = False
         self._running = False
+        self._tasks: list[QueuedTask] = []
 
     def cancel_all(self) -> None:
         self._cancel_requested = True
+        for task in self._tasks:
+            task.cancelled.set()
 
     def start_batch(self) -> None:
         if self._running:
             raise RuntimeError("This task queue is already running")
         self._cancel_requested = False
+        self._tasks = []
 
     async def run(self, sources: Iterable[Path]) -> None:
         if self._running:
@@ -31,6 +35,7 @@ class TaskQueue:
 
         self._running = True
         semaphore = asyncio.Semaphore(self._concurrency)
+        self._tasks = [QueuedTask(Path(source), asyncio.Event()) for source in sources]
 
         async def execute(task: QueuedTask) -> None:
             async with semaphore:
@@ -41,7 +46,7 @@ class TaskQueue:
                     await result
 
         try:
-            await asyncio.gather(*(execute(QueuedTask(Path(source), asyncio.Event())) for source in sources))
+            await asyncio.gather(*(execute(task) for task in self._tasks))
         finally:
             self._running = False
             self._cancel_requested = False

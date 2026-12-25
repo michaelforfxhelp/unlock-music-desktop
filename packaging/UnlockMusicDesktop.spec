@@ -14,7 +14,13 @@ a = Analysis(
     [str(PROJECT_ROOT / "src" / "unlock_music_desktop" / "__main__.py")],
     pathex=[str(PROJECT_ROOT / "src")],
     binaries=[],
-    datas=[],
+    datas=[
+        (str(PROJECT_ROOT / "vendor" / "kgm"), "vendor/kgm"),
+        (
+            str(PROJECT_ROOT / "src" / "unlock_music_desktop" / "formats" / "kgm_runtime" / "worker.cjs"),
+            "unlock_music_desktop/formats/kgm_runtime",
+        ),
+    ],
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

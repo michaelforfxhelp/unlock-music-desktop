@@ -4,8 +4,10 @@ import asyncio
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QProgressBar,
     QPushButton,
@@ -18,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from unlock_music_desktop.core.queue import TaskQueue
 from unlock_music_desktop.core.tasks import scan_paths
+from unlock_music_desktop.core.output import ConflictPolicy, OutputPlan
 from unlock_music_desktop.formats.catalog import find_format
 
 
@@ -27,6 +30,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Unlock Music")
         self.resize(980, 620)
         self._sources: list[Path] = []
+        self._source_roots: list[Path] = []
         self._queue: TaskQueue | None = None
 
         title = QLabel("音乐文件处理")
@@ -41,14 +45,32 @@ class MainWindow(QMainWindow):
 
         self.recursive_checkbox = QCheckBox("递归扫描子文件夹")
         self.recursive_checkbox.setChecked(True)
+        self.preserve_dirs_checkbox = QCheckBox("保留相对目录结构")
+
+        self.output_edit = QLineEdit()
+        self.output_edit.setPlaceholderText("选择输出目录")
+        self.output_button = QPushButton("选择输出目录")
+
+        self.conflict_combo = QComboBox()
+        self.conflict_combo.addItem("自动改名", ConflictPolicy.RENAME.value)
+        self.conflict_combo.addItem("跳过已存在", ConflictPolicy.SKIP.value)
+        self.conflict_combo.addItem("覆盖已存在", ConflictPolicy.OVERWRITE.value)
 
         top_layout = QHBoxLayout()
         top_layout.addWidget(self.file_button)
         top_layout.addWidget(self.folder_button)
         top_layout.addWidget(self.recursive_checkbox)
+        top_layout.addWidget(self.preserve_dirs_checkbox)
         top_layout.addStretch()
         top_layout.addWidget(self.start_button)
         top_layout.addWidget(self.cancel_button)
+
+        output_layout = QHBoxLayout()
+        output_layout.addWidget(QLabel("输出目录:"))
+        output_layout.addWidget(self.output_edit)
+        output_layout.addWidget(self.output_button)
+        output_layout.addWidget(QLabel("同名策略:"))
+        output_layout.addWidget(self.conflict_combo)
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["文件", "格式", "状态", "进度", "错误"])
@@ -61,6 +83,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout()
         layout.addWidget(title)
         layout.addLayout(top_layout)
+        layout.addLayout(output_layout)
         layout.addWidget(self.table)
         layout.addWidget(self.progress)
 
@@ -70,18 +93,28 @@ class MainWindow(QMainWindow):
 
         self.file_button.clicked.connect(self.import_files)
         self.folder_button.clicked.connect(self.import_folder)
+        self.output_button.clicked.connect(self.choose_output_directory)
         self.start_button.clicked.connect(self.start_processing)
         self.cancel_button.clicked.connect(self.cancel_processing)
+
+    def choose_output_directory(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "选择输出目录")
+        if folder:
+            self.output_edit.setText(folder)
 
     def import_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(self, "选择音乐文件")
         if names:
-            asyncio.create_task(self._apply_sources([Path(name) for name in names]))
+            paths = [Path(name) for name in names]
+            self._source_roots.extend(path.parent for path in paths)
+            asyncio.create_task(self._apply_sources(paths))
 
     def import_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "选择音乐文件夹")
         if folder:
-            asyncio.create_task(self._apply_sources([Path(folder)]))
+            path = Path(folder)
+            self._source_roots.append(path)
+            asyncio.create_task(self._apply_sources([path]))
 
     async def _apply_sources(self, paths: list[Path]) -> None:
         sources = await scan_paths(paths, recursive=self.recursive_checkbox.isChecked())
@@ -108,6 +141,22 @@ class MainWindow(QMainWindow):
         if not self._sources:
             return
 
+        output_dir_text = self.output_edit.text().strip()
+        if not output_dir_text:
+            for row, source in enumerate(self._sources):
+                self.table.setItem(row, 4, QTableWidgetItem("请先选择输出目录"))
+            return
+
+        output_dir = Path(output_dir_text)
+        conflict_value = self.conflict_combo.currentData()
+        policy = ConflictPolicy(conflict_value)
+        plan = OutputPlan(
+            output_dir,
+            policy,
+            self.preserve_dirs_checkbox.isChecked(),
+            tuple(dict.fromkeys(self._source_roots)),
+        )
+
         async def worker(task) -> None:
             source = task.source
             spec = find_format(source.suffix.lstrip("."))
@@ -129,6 +178,7 @@ class MainWindow(QMainWindow):
             self.progress.setValue(min(self.progress.value() + 1, self.progress.maximum()))
 
         self._queue = TaskQueue(worker, concurrency=2)
+        self._queue.start_batch()
         self.start_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         asyncio.create_task(self._run_queue())

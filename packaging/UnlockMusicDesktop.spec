@@ -20,6 +20,11 @@ a = Analysis(
             str(PROJECT_ROOT / "src" / "unlock_music_desktop" / "formats" / "kgm_runtime" / "worker.cjs"),
             "unlock_music_desktop/formats/kgm_runtime",
         ),
+        (str(PROJECT_ROOT / "vendor" / "qmc"), "vendor/qmc"),
+        (
+            str(PROJECT_ROOT / "src" / "unlock_music_desktop" / "formats" / "qmc_runtime" / "worker.cjs"),
+            "unlock_music_desktop/formats/qmc_runtime",
+        ),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],

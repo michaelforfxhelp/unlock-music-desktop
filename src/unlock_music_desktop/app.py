@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 
 import asyncio
 from PySide6.QtCore import Qt
@@ -21,7 +21,10 @@ from PySide6.QtWidgets import (
 from unlock_music_desktop.core.queue import TaskQueue
 from unlock_music_desktop.core.tasks import scan_paths
 from unlock_music_desktop.core.output import ConflictPolicy, OutputPlan
+from unlock_music_desktop.core.interfaces import DecodeConfig, ProgressEvent
 from unlock_music_desktop.formats.catalog import find_format
+from unlock_music_desktop.formats.registry import registry
+import unlock_music_desktop.formats
 
 
 class MainWindow(QMainWindow):
@@ -150,27 +153,34 @@ class MainWindow(QMainWindow):
         output_dir = Path(output_dir_text)
         conflict_value = self.conflict_combo.currentData()
         policy = ConflictPolicy(conflict_value)
-        plan = OutputPlan(
-            output_dir,
-            policy,
-            self.preserve_dirs_checkbox.isChecked(),
-            tuple(dict.fromkeys(self._source_roots)),
-        )
+
+        async def progress(event: ProgressEvent) -> None:
+            await asyncio.sleep(0)
 
         async def worker(task) -> None:
             source = task.source
             spec = find_format(source.suffix.lstrip("."))
             row = self._sources.index(source)
             self.table.setItem(row, 2, QTableWidgetItem("处理中"))
-            self.table.setItem(row, 3, QTableWidgetItem("50%"))
-            await asyncio.sleep(0)
+            self.table.setItem(row, 3, QTableWidgetItem("10%"))
 
-            if spec is None:
-                message = "不支持的文件格式"
-                self.table.setItem(row, 2, QTableWidgetItem("失败"))
-                self.table.setItem(row, 4, QTableWidgetItem(message))
-            else:
-                message = f"格式已收录，但 {spec.handler} 解码器尚未实现"
+            try:
+                decoder = registry.get(source.suffix.lstrip("."))
+                result = await decoder.decode(
+                    source,
+                    DecodeConfig(output_dir=output_dir, overwrite=policy == ConflictPolicy.OVERWRITE),
+                    progress,
+                )
+                if result.output:
+                    self.table.setItem(row, 2, QTableWidgetItem("成功"))
+                    self.table.setItem(row, 4, QTableWidgetItem(str(result.output)))
+                else:
+                    self.table.setItem(row, 2, QTableWidgetItem("跳过"))
+                    self.table.setItem(row, 4, QTableWidgetItem("; ".join(result.warnings)))
+            except Exception as exc:
+                message = str(exc)
+                if spec is not None:
+                    message = f"格式已收录，但 {spec.handler} 解码器尚未实现"
                 self.table.setItem(row, 2, QTableWidgetItem("失败"))
                 self.table.setItem(row, 4, QTableWidgetItem(message))
 

@@ -1,0 +1,4 @@
+﻿from unlock_music_desktop.formats.builtin import register_builtin_decoders
+from unlock_music_desktop.formats.registry import registry
+
+register_builtin_decoders(registry)

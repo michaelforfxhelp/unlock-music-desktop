@@ -1,5 +1,6 @@
 import asyncio
 from pathlib import Path
+from uuid import uuid4
 
 from unlock_music_desktop.core.interfaces import DecodeConfig, DecodeResult, DecodeError, Decoder, ProgressCallback, ProgressEvent
 from unlock_music_desktop.core.output import ConflictPolicy, OutputPlan, write_atomic
@@ -24,8 +25,8 @@ class QmcDecoder(Decoder):
     format_name = "QQ 音乐/QMC"
     extensions = tuple(QMC_FORMAT_MAP)
 
-    def __init__(self, project_root: Path | None = None) -> None:
-        self._runtime = QmcRuntime(project_root)
+    def __init__(self) -> None:
+        self._runtime = QmcRuntime()
 
     async def decode(self, source: Path, config: DecodeConfig, progress: ProgressCallback) -> DecodeResult:
         await progress(ProgressEvent("解码 QMC", 0, 1))
@@ -34,15 +35,15 @@ class QmcDecoder(Decoder):
         if not output_format:
             raise DecodeError(f"unsupported qmc type: {ext}")
 
-        temporary_output = config.output_dir / ".unlock-music-qmc-output.tmp"
+        temporary_output = config.output_dir / f".unlock-music-qmc-{uuid4().hex}.tmp"
         config.output_dir.mkdir(parents=True, exist_ok=True)
         try:
             await self._runtime.decode(source, ext, temporary_output)
+            data = await asyncio.to_thread(temporary_output.read_bytes)
         except QmcRuntimeError as exc:
             raise DecodeError(str(exc)) from exc
-
-        data = await asyncio.to_thread(temporary_output.read_bytes)
-        temporary_output.unlink(missing_ok=True)
+        finally:
+            await asyncio.to_thread(temporary_output.unlink, missing_ok=True)
         detected = sniff_audio_format(data)
         if detected != "bin":
             output_format = detected

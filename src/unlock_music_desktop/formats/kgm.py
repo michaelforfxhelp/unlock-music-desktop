@@ -1,5 +1,6 @@
 import asyncio
 from pathlib import Path
+from uuid import uuid4
 
 from unlock_music_desktop.core.interfaces import DecodeConfig, DecodeResult, DecodeError, Decoder, ProgressCallback, ProgressEvent
 from unlock_music_desktop.core.output import ConflictPolicy, OutputPlan, write_atomic
@@ -24,8 +25,8 @@ class KgmDecoder(Decoder):
     format_name = "酷狗音乐"
     extensions = ("kgm", "kgma", "vpr")
 
-    def __init__(self, project_root: Path | None = None) -> None:
-        self._runtime = KgmRuntime(project_root)
+    def __init__(self) -> None:
+        self._runtime = KgmRuntime()
 
     async def decode(
         self,
@@ -35,16 +36,16 @@ class KgmDecoder(Decoder):
     ) -> DecodeResult:
         await progress(ProgressEvent("校验并解码 KGM", 0, 1))
         ext = source.suffix.lower().lstrip(".")
-        temporary_output = config.output_dir / ".unlock-music-kgm-output.tmp"
+        temporary_output = config.output_dir / f".unlock-music-kgm-{uuid4().hex}.tmp"
         config.output_dir.mkdir(parents=True, exist_ok=True)
 
         try:
             await self._runtime.decode(source, ext, temporary_output)
+            data = await asyncio.to_thread(temporary_output.read_bytes)
         except KgmRuntimeError as exc:
             raise DecodeError(str(exc)) from exc
-
-        data = await asyncio.to_thread(temporary_output.read_bytes)
-        temporary_output.unlink(missing_ok=True)
+        finally:
+            await asyncio.to_thread(temporary_output.unlink, missing_ok=True)
         output_format = sniff_audio_format(data)
 
         plan = OutputPlan(

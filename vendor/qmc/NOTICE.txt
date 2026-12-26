@@ -1,0 +1,7 @@
+QMC cipher tables, key handling, and decoding behavior are derived from
+QmcWasm:
+https://github.com/nullptr-0/QmcWasm
+
+The upstream project is licensed under Apache License 2.0. This Python
+implementation is an independent port of the decoding algorithm; the original
+JavaScript and WebAssembly runtime are not included.

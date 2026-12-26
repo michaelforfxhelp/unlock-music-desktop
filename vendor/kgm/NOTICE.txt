@@ -1,0 +1,6 @@
+KGM/KGMA/VPR mask tables and decoding behavior are derived from KgmWasm:
+https://github.com/nullptr-0/KgmWasm
+
+The upstream project is licensed under Apache License 2.0. This Python
+implementation is an independent port of the decoding algorithm; the original
+JavaScript and WebAssembly runtime are not included.

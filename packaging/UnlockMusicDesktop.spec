@@ -15,6 +15,7 @@ a = Analysis(
     pathex=[str(PROJECT_ROOT / "src")],
     binaries=[],
     datas=[
+        (str(PROJECT_ROOT / "app.png"), "."),
         (str(PROJECT_ROOT / "vendor" / "kgm"), "vendor/kgm"),
         (
             str(PROJECT_ROOT / "src" / "unlock_music_desktop" / "formats" / "kgm_runtime" / "worker.cjs"),
@@ -49,6 +50,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
+    icon=str(PROJECT_ROOT / "app.ico"),
     console=False,
 )
 

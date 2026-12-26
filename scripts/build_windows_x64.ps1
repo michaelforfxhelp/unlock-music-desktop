@@ -17,7 +17,7 @@ if (-not $env:VIRTUAL_ENV) {
 }
 
 $python = Resolve-Path .venv\Scripts\python.exe
-& $python -m pip install -e ".[packaging]"
+& $python -m pip install -e ".[packaging,test]"
 
 if (-not $SkipTests) {
     & $python -m pytest -q
